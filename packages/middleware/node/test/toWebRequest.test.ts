@@ -225,6 +225,38 @@ describe('toWebRequest', () => {
         expect(new URL(request.url).host).toBe('h1.example.test');
     });
 
+    it('uses an absolute-form request target directly and ignores the Host header (RFC 9112 §3.2.2)', async () => {
+        const httpReq = await toWebRequest(
+            nodeRequest({
+                method: 'POST',
+                url: 'http://target.example.test:3000/mcp?foo=bar',
+                headers: { host: 'ignored.example.test:9999', 'content-type': 'application/json' },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })
+            })
+        );
+        expect(httpReq.url).toBe('http://target.example.test:3000/mcp?foo=bar');
+
+        const httpsReq = await toWebRequest(
+            nodeRequest({
+                method: 'GET',
+                url: 'HTTPS://secure.example.test/mcp',
+                headers: { host: 'ignored.example.test' }
+            })
+        );
+        expect(httpsReq.url).toBe('https://secure.example.test/mcp');
+    });
+
+    it('resolves protocol-relative request targets against the Host header rather than treating them as absolute-form', async () => {
+        const request = await toWebRequest(
+            nodeRequest({
+                method: 'GET',
+                url: '//other.example.test/mcp',
+                headers: { host: 'localhost:3000' }
+            })
+        );
+        expect(request.url).toBe('http://localhost:3000//other.example.test/mcp');
+    });
+
     it('produces a body-less Request for GET/HEAD even when parsedBody is supplied', async () => {
         const request = await toWebRequest(nodeRequest({ method: 'GET', url: '/mcp', headers: { host: 'localhost' } }), {
             ignored: true
